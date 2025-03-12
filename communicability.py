@@ -26,6 +26,24 @@ def get_arguments(base_path = os.getcwd()):
 
 args = get_arguments()
 
+@njit
+def lorentzian_function(x, s0, f1):
+     return (s0*f1**2) / (x**2 + f1**2)
+
+
+@njit    
+def spline_multifractal(x, beta_low, beta_high, A, f2, smoothness):
+    log_x = np.log(x)
+    log_f2 = np.log(f2)
+    
+    # cubic spline transition
+    w = np.where(log_x < log_f2 - smoothness, 0,
+         np.where(log_x > log_f2 + smoothness, 1,
+         0.5 * (1 - np.cos(np.pi * (log_x - log_f2 + smoothness)/(2*smoothness)))))
+    
+    return A * x**(beta_low * (1-w) + beta_high * w)
+
+
 def wavelet_corr_mat(signal):
     # signal shape :  (ROI_num, seq_len)
 
@@ -83,118 +101,99 @@ ultralow_comm_mat_whole = np.zeros((n, n))
 
 
 def main(sub):
-    try:
+    if args.ROI_num == 400:
         path_to_fMRIs = os.path.join(data_dir, sub, 'schaefer_400Parcels_17Networks_'+sub+'.npy')
-        y = np.load(path_to_fMRIs)[20:20+seq_len].T
+    elif args.ROI_num == 180:
+        path_to_fMRIs = os.path.join(data_dir, sub, 'hcp_mmp1_'+sub+'.npy')
+    y = np.load(path_to_fMRIs)[20:20+seq_len].T
 
-        sample_whole = np.zeros((seq_len))
-        for i in range(n):
-            sample_whole+=y[i]
+    sample_whole = np.zeros((seq_len))
+    for i in range(n):
+        sample_whole+=y[i]
 
-        sample_whole /= n    
+    sample_whole /= n
 
-        T = TimeSeries(sample_whole, sampling_interval=TR)
-        S_original = SpectralAnalyzer(T)
+    T = TimeSeries(sample_whole, sampling_interval=TR)
+    S_original = SpectralAnalyzer(T)
 
-        # Lorentzian function fitting
-        xdata = np.array(S_original.spectrum_fourier[0][1:])
-        ydata = np.abs(S_original.spectrum_fourier[1][1:])
-
-
-
-        sample_whole = np.zeros(self.sequence_length,)
-        for i in range(self.intermediate_vec):
-            sample_whole+=y[i]
-
-        sample_whole /= self.intermediate_vec    
-
-        T = TimeSeries(sample_whole, sampling_interval=TR)
-        S_original = SpectralAnalyzer(T)
-
-        xdata = np.array(S_original.spectrum_fourier[0][1:])
-        ydata = np.abs(S_original.spectrum_fourier[1][1:])
+    xdata = np.array(S_original.spectrum_fourier[0][1:])
+    ydata = np.abs(S_original.spectrum_fourier[1][1:])
 
 
-        # initialize parameters
-        p1 = [900, 0.05]
-        lower_bounds = [0, 0.01]
-        upper_bounds = [1200, 0.1]
-        bounds = (lower_bounds, upper_bounds)
+    # initialize parameters
+    p1 = [900, 0.05]
+    lower_bounds = [0, 0.01]
+    upper_bounds = [1200, 0.1]
+    bounds = (lower_bounds, upper_bounds)
 
-        # lorentzian function fitting
-        popt_lz, pcov = curve_fit(lorentzian_function, xdata, ydata, p0=p1, bounds=bounds, maxfev = 50000)
-        f1 = popt_lz[-1]
-        knee = round(f1/(1/(sample_whole.shape[0]*TR)))
+    # lorentzian function fitting
+    popt_lz, pcov = curve_fit(lorentzian_function, xdata, ydata, p0=p1, bounds=bounds, maxfev = 50000)
+    f1 = popt_lz[-1]
+    knee = round(f1/(1/(sample_whole.shape[0]*TR)))
 
-        f1 = result.params['f1'].value
+    @njit
+    def least_squares(beta_low, beta_high, A, f2, smoothness):
+        y_pred = spline_multifractal(xdata[knee:], beta_low, beta_high, A, f2, smoothness)
+        return np.sum((y_pred - ydata[knee:])**2)
 
-        @njit
-        def least_squares(beta_low, beta_high, A, f2, smoothness):
-            y_pred = spline_multifractal(xdata[knee:], beta_low, beta_high, A, f2, smoothness)
-            return np.sum((y_pred - ydata[knee:])**2)
+    m = Minuit(least_squares, beta_low=-1.2, beta_high=-0.5, A=10, f2=0.08, smoothness=0.25)
 
-        m = Minuit(least_squares, beta_low=-1.2, beta_high=-0.5, A=10, f2=0.08, smoothness=0.25)
+    m.limits['beta_low'] = (-5, -0.01)
+    m.limits['beta_high'] = (-5, -0.01)
+    m.limits['f2'] = (f1+0.0001, 0.15)
+    m.limits['A'] = (1, 30)
+    m.limits['smoothness'] = (0.001, 1)
+    m.migrad()
 
-        m.limits['beta_low'] = (-5, -0.01)
-        m.limits['beta_high'] = (-5, -0.01)
-        m.limits['f2'] = (f1+0.0001, 0.15)
-        m.limits['A'] = (1, 30)
-        m.limits['smoothness'] = (0.001, 1)
-        m.migrad()
+    f2 = m.values['f2']
 
-        f2 = m.values['f2']
-                
 
-        # 01 high ~ (low+ultralow)
-        T1 = TimeSeries(y, sampling_interval=TR)
-        S_original1 = SpectralAnalyzer(T1)
-        FA1 = FilterAnalyzer(T1, lb= f2)
-        high = stats.zscore(FA1.filtered_boxcar.data, axis=1)
-        ultralow_low = FA1.data-FA1.filtered_boxcar.data
+    # 01 high ~ (low+ultralow)
+    T1 = TimeSeries(y, sampling_interval=TR)
+    S_original1 = SpectralAnalyzer(T1)
+    FA1 = FilterAnalyzer(T1, lb= f2)
+    high = stats.zscore(FA1.filtered_boxcar.data, axis=1)
+    ultralow_low = FA1.data-FA1.filtered_boxcar.data
 
-        # 02 low ~ ultralow
-        T2 = TimeSeries(ultralow_low, sampling_interval=TR)
-        S_original2 = SpectralAnalyzer(T2)
-        FA2 = FilterAnalyzer(T2, lb=f1)
-        low = stats.zscore(FA2.filtered_boxcar.data, axis=1)
-        ultralow = stats.zscore(FA2.data-FA2.filtered_boxcar.data, axis=1)
+    # 02 low ~ ultralow
+    T2 = TimeSeries(ultralow_low, sampling_interval=TR)
+    S_original2 = SpectralAnalyzer(T2)
+    FA2 = FilterAnalyzer(T2, lb=f1)
+    low = stats.zscore(FA2.filtered_boxcar.data, axis=1)
+    ultralow = stats.zscore(FA2.data-FA2.filtered_boxcar.data, axis=1)
 
-        high_G = create_network(wavelet_corr_mat(high))
-        high_comm = nx.communicability(high_G)
-        communicability_matrix = np.zeros((n, n))
-        for i in range(n):
-            for j in range(n):
-                try:
-                    communicability_matrix[i][j] = high_comm[i][j]
-                except:
-                    communicability_matrix[i][j] = 0
-        high_comm_mat_whole=communicability_matrix
+    high_G = create_network(wavelet_corr_mat(high))
+    high_comm = nx.communicability(high_G)
+    communicability_matrix = np.zeros((n, n))
+    for i in range(n):
+        for j in range(n):
+            try:
+                communicability_matrix[i][j] = high_comm[i][j]
+            except:
+                communicability_matrix[i][j] = 0
+    high_comm_mat_whole=communicability_matrix
 
-        low_G = create_network(wavelet_corr_mat(low))
-        low_comm = nx.communicability(low_G)
-        communicability_matrix = np.zeros((n, n))
-        for i in range(n):
-            for j in range(n):
-                try:
-                    communicability_matrix[i][j] = low_comm[i][j]
-                except:
-                    communicability_matrix[i][j] = 0
-        low_comm_mat_whole=communicability_matrix
+    low_G = create_network(wavelet_corr_mat(low))
+    low_comm = nx.communicability(low_G)
+    communicability_matrix = np.zeros((n, n))
+    for i in range(n):
+        for j in range(n):
+            try:
+                communicability_matrix[i][j] = low_comm[i][j]
+            except:
+                communicability_matrix[i][j] = 0
+    low_comm_mat_whole=communicability_matrix
 
-        ultralow_G = create_network(wavelet_corr_mat(ultralow))
-        ultralow_comm = nx.communicability(ultralow_G)
-        communicability_matrix = np.zeros((n, n))
-        for i in range(n):
-            for j in range(n):
-                try:
-                    communicability_matrix[i][j] = ultralow_comm[i][j]
-                except:
-                    communicability_matrix[i][j] = 0
-        ultralow_comm_mat_whole=communicability_matrix
-    except:
-        high_comm_mat_whole=np.zeros((n, n))
-        low_comm_mat_whole=np.zeros((n, n))
-        ultralow_comm_mat_whole=np.zeros((n, n))
+    ultralow_G = create_network(wavelet_corr_mat(ultralow))
+    ultralow_comm = nx.communicability(ultralow_G)
+    communicability_matrix = np.zeros((n, n))
+    for i in range(n):
+        for j in range(n):
+            try:
+                communicability_matrix[i][j] = ultralow_comm[i][j]
+            except:
+                communicability_matrix[i][j] = 0
+    ultralow_comm_mat_whole=communicability_matrix
     
     return high_comm_mat_whole, low_comm_mat_whole, ultralow_comm_mat_whole
 

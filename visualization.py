@@ -145,8 +145,8 @@ model.load_state_dict(state_dict)
 model.eval()
 model.cuda(0) if torch.cuda.is_available() else model
 
-lower_bound = 1
-upper_bound = 0
+lower_bound = 0.25
+upper_bound = 0.75
     
 # if dataset_name == 'ABIDE':
 #     lower_bound = 0.45

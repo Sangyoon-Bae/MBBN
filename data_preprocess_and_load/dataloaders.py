@@ -46,7 +46,6 @@ class DataHandler():
             if self.dataset_name == 'ABCD':
                 self.target = 'ASD'
         
-
         self.splits_folder = Path(self.base_path).joinpath('splits',self.dataset_name)
         self.current_split = self.splits_folder.joinpath(f"{self.dataset_name}_{self.target}_ROI_{self.intermediate_vec}_seq_len_{self.seq_len}_split{self.seed}.txt")
         
@@ -63,6 +62,7 @@ class DataHandler():
                     self.target = 'ASD_label' 
             elif self.target == 'depression':
                 self.target = 'MDD_pp'
+            
             ## generate stratified sampler
             if self.dataset_name == 'ABCD':
                 sub = [i.split('-')[1] for i in os.listdir(kwargs.get('abcd_path'))]
@@ -344,16 +344,30 @@ class DataHandler():
         #    workers = 0
         
         def worker_init_fn(worker_id):
-            torch.cuda.empty_cache()  # 각 worker 시작 시 GPU 캐시 정리
-        
+            # GPU 캐시 비우기 제거
+            np.random.seed(np.random.get_state()[1][0] + worker_id)  # 워커마다 다른 시드 설정
+
         params = {'batch_size': batch_size,
                   #'shuffle': True,
-                  'num_workers': workers,
+                  'num_workers': min(8, workers),  # 워커 수 제한
                   'drop_last': True,
-                  'pin_memory': True,  # True if cuda else False,
-                  'persistent_workers': True if workers > 0 and cuda else False,
-                  'prefetch_factor' : 2 if workers>0 else None,
-                  'worker_init_fn' : worker_init_fn}
+                  'pin_memory': False,
+                  'persistent_workers': False,  # 워커 지속성 비활성화
+                  'prefetch_factor': 1 if workers > 0 else None,  # 프리페치 최소화
+                  'worker_init_fn': worker_init_fn}
+
+
+#         def worker_init_fn(worker_id):
+#             torch.cuda.empty_cache()  # 각 worker 시작 시 GPU 캐시 정리
+        
+#         params = {'batch_size': batch_size,
+#                   #'shuffle': True,
+#                   'num_workers': workers,
+#                   'drop_last': True,
+#                   'pin_memory': False,  # True if cuda else False,
+#                   'persistent_workers': True if workers > 0 and cuda else False,
+#                   'prefetch_factor' : 2 if workers>0 else None,
+#                   'worker_init_fn' : worker_init_fn}
         '''
         params = {'batch_size': batch_size,
           #'shuffle': True,

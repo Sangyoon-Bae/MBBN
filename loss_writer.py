@@ -178,7 +178,7 @@ class Writer():
                       'spatial_difference':
                            {'is_active':False,'criterion':Spatial_Difference_Loss(**kwargs),'factor':self.spatial_loss_factor}}  #changed from L1Loss to MSELoss and changed to L1loss again
         print(kwargs.get('task').lower())
-        if 'reconstruction' in kwargs.get('task').lower():
+        if 'pretraining' in kwargs.get('task').lower():
             if kwargs.get('use_recon_loss'):
                 self.losses['reconstruction']['is_active'] = True
             if kwargs.get('use_mask_loss'):

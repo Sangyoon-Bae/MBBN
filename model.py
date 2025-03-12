@@ -263,11 +263,12 @@ class Transformer_Finetune(BaseModel):
         out_cls = transformer_dict['cls']
         pred_temporal = self.regression_head(out_cls)
         
-        prediction = (pred_spatial+pred_temporal)/2
         
         if self.spatiotemporal:
+            prediction = (pred_spatial+pred_temporal)/2
             ans_dict = {self.task:prediction, 'spatial_attention':spatial_attention}
         else:
+            prediction = pred_temporal
             ans_dict = {self.task:prediction}
             
         return ans_dict
@@ -552,13 +553,13 @@ class Transformer_Reconstruction_Three_Channels(BaseModel):
             elif self.masking_method == 'spatial':
                 if self.spatial_masking_type == 'hub_ROIs':
                     if self.intermediate_vec == 400:
-                        high_comm_list = np.load('./data/communicability/UKB_high_comm_ROI_order_Schaefer400.npy')
-                        low_comm_list = np.load('./data/communicability/UKB_low_comm_ROI_order_Schaefer400.npy')
-                        ultralow_comm_list = np.load('./data/communicability/UKB_ultralow_comm_ROI_order_Schaefer400.npy')
+                        high_comm_list = np.load('./data/communicability/UKB_new_high_comm_ROI_order_Schaefer400.npy')
+                        low_comm_list = np.load('./data/communicability/UKB_new_low_comm_ROI_order_Schaefer400.npy')
+                        ultralow_comm_list = np.load('./data/communicability/UKB_new_ultralow_comm_ROI_order_Schaefer400.npy')
                     elif self.intermediate_vec == 180:
-                        high_comm_list = np.load('./data/communicability/UKB_high_comm_ROI_order_HCP_MMP1.npy')
-                        low_comm_list = np.load('./data/communicability/UKB_low_comm_ROI_order_HCP_MMP1.npy')
-                        ultralow_comm_list = np.load('./data/communicability/UKB_ultralow_comm_ROI_order_HCP_MMP1.npy')
+                        high_comm_list = np.load('./data/communicability/UKB_new_high_comm_ROI_order_HCP_MMP1.npy')
+                        low_comm_list = np.load('./data/communicability/UKB_new_low_comm_ROI_order_HCP_MMP1.npy')
+                        ultralow_comm_list = np.load('./data/communicability/UKB_new_ultralow_comm_ROI_order_HCP_MMP1.npy')
 
                     if self.communicability_option == 'remove_high_comm_node':
                         high_mask_list = list(high_comm_list[-self.num_hub_ROIs:])
