@@ -1,6 +1,6 @@
 # MBBN: Multi-Band Brain Network
 
-Official PyTorch implementation of **Multi-Band Brain Network (MBBN)**, published in *Communications Biology*.
+Official PyTorch implementation of **Multi-Band Brain Network (MBBN)**, published in *Communications Biology*. \[paper link will be added soon\]
 
 > MBBN is a self-supervised, pre-trainable transformer for functional MRI (fMRI) that decomposes BOLD signals into three frequency bands and learns multi-scale brain dynamics through band-specific temporal–spatial modules.
 
@@ -238,11 +238,11 @@ If you find this work useful, please cite:
   author  = {Bae, Sangyoon and others},
   journal = {Communications Biology},
   year    = {2025},
-  doi     = {}
+  doi     = {TBD}
 }
 ```
 
-> **Note**: Please update the BibTeX with the final DOI and full author list from the published article.
+> **Note**: DOI and full citation will be updated upon publication. \[paper link will be added soon\]
 
 ---
 
