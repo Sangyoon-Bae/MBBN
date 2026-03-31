@@ -44,7 +44,7 @@ class LrHandler():
     def schedule_check_and_update(self, optimizer):
         if self.lr_policy == 'step':
             if optimizer.param_groups[0]['lr'] > self.final_lr:
-                self.schedule.step() # 각 iteration 마다 update
+                self.schedule.step()  # update every iteration
                 if (self.schedule._step_count - 1) % self.step_size == 0:
                     pass
                     #print('current lr: {}'.format(optimizer.param_groups[0]['lr']))
@@ -63,16 +63,15 @@ class LrHandler():
             scheduler = lr_scheduler.StepLR(optimizer, step_size=self.step_size, gamma=self.gamma)
         
         elif self.lr_policy == 'SGDR':
-            # warmup을 위해 초기 시작 lr 을 0으로 지정.
-            # https://gaussian37.github.io/dl-pytorch-lr_scheduler/ 참고
+            # Set initial lr to 0 for warmup
             for param_group in optimizer.param_groups:
-                param_group['lr'] = 0 
-            scheduler = CosineAnnealingWarmUpRestarts(optimizer, first_cycle_steps=self.T_0, cycle_mult=self.T_mult, max_lr=self.base_lr,min_lr=1e-9, warmup_steps=self.warmup, gamma=self.gamma)
-            # T_0 : 최초 주기값 (T_mult에 의해 점점 주기가 커짐)
-            # T_mult : 주기가 반복되면서 최초 주기값에 비해 얼만큼 주기를 늘려나갈 것인지 스케일 값에 해당
-            # eta_max : lr의 최대값 (warmup 시 eta_max까지 값이 증가)
-            # T_up : Warm up 시 필요한 epoch 수를 지정하며 일반적으로 짧은 epoch 수를 지정
-            # gamma : lr를 얼마나 줄여나갈 것인지.(eta_max에 곱해지는 스케일값)
+                param_group['lr'] = 0
+            scheduler = CosineAnnealingWarmUpRestarts(optimizer, first_cycle_steps=self.T_0, cycle_mult=self.T_mult, max_lr=self.base_lr, min_lr=1e-9, warmup_steps=self.warmup, gamma=self.gamma)
+            # T_0    : initial cycle length (grows via T_mult each restart)
+            # T_mult : scale factor by which the cycle length grows at each restart
+            # eta_max: peak lr (lr ramps up to this value during warmup)
+            # T_up   : number of warmup epochs (typically kept short)
+            # gamma  : decay factor applied to eta_max at each restart
         elif self.lr_policy == 'OneCycle':
             scheduler = lr_scheduler.OneCycleLR(optimizer, max_lr=self.base_lr, steps_per_epoch=self.num_iterations, epochs=self.kwargs.get('nEpochs'))
         elif self.lr_policy == 'CosAnn':

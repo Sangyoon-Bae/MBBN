@@ -1,4 +1,4 @@
-from torch.nn import MSELoss,L1Loss,BCELoss, BCEWithLogitsLoss, Sigmoid
+from torch.nn import MSELoss,L1Loss,BCELoss, BCEWithLogitsLoss, Sigmoid, HuberLoss
 from losses import Mask_Loss, Spatial_Difference_Loss
 import csv
 import os
@@ -157,8 +157,6 @@ class Writer():
             loss_values_list = getattr(self,title + '_loss_values') # total_train_loss_values
             loss_values_list.append(loss_value)
             
-#             if set == 'train':
-#                 loss_values_list = loss_values_list[-self.running_mean_size:]
             setattr(self,title + '_loss_values',loss_values_list) # total_train_loss_values
 
     def register_args(self,**kwargs):
@@ -166,31 +164,24 @@ class Writer():
             setattr(self,name,value)
         self.kwargs = kwargs
 
-    def register_losses(self,**kwargs):
-        self.losses = {'reconstruction':
-                           {'is_active':False,'criterion' : L1Loss(),'factor': 1},
-                       'mask':
-                           {'is_active':False,'criterion': Mask_Loss(**kwargs),'factor':1},
-                       'binary_classification':
-                           {'is_active':False,'criterion': BCEWithLogitsLoss(),'factor':1},
-                       'regression':
-                           {'is_active':False,'criterion':L1Loss(),'factor':1},
-                      'spatial_difference':
-                           {'is_active':False,'criterion':Spatial_Difference_Loss(**kwargs),'factor':self.spatial_loss_factor}}  #changed from L1Loss to MSELoss and changed to L1loss again
+    def register_losses(self, **kwargs):
+        self.losses = {
+            'mask': {'is_active': False, 'criterion': Mask_Loss(**kwargs), 'factor': 1},
+            'binary_classification': {'is_active': False, 'criterion': BCEWithLogitsLoss(), 'factor': 1},
+            'regression': {'is_active': False, 'criterion': L1Loss(), 'factor': 1},
+            'spatial_difference': {'is_active': False, 'criterion': Spatial_Difference_Loss(**kwargs), 'factor': self.spatial_loss_factor}
+        }
         print(kwargs.get('task').lower())
         if 'pretraining' in kwargs.get('task').lower():
-            if kwargs.get('use_recon_loss'):
-                self.losses['reconstruction']['is_active'] = True
-            if kwargs.get('use_mask_loss'):
-                self.losses['mask']['is_active'] = True
+            self.losses['mask']['is_active'] = True
             if kwargs.get('spatiotemporal'):
                 self.losses['spatial_difference']['is_active'] = True
         else:
             if kwargs.get('fine_tune_task').lower() == 'regression':
                 self.losses['regression']['is_active'] = True
             else:
-                self.losses['binary_classification']['is_active'] = True 
-            if kwargs.get('spatiotemporal') or kwargs.get('spatial'):
+                self.losses['binary_classification']['is_active'] = True
+            if kwargs.get('spatiotemporal'):
                 if kwargs.get('task') != 'vanilla_BERT':
                     self.losses['spatial_difference']['is_active'] = True
 

@@ -24,7 +24,7 @@ class FLOPsCounter:
         self.flops_counter['conv'] += flops
         
     def count_linear(self, m: nn.Linear, x: torch.Tensor, y: torch.Tensor):
-        x = x[0]  # 입력 텐서
+        x = x[0]  # input tensor
         batch_size = x.size(0)
         flops = batch_size * m.in_features * m.out_features
         
@@ -121,12 +121,12 @@ def calculate_model_flops(model, input_size, model_type):
     flops_counter.register_hooks(model)
     
     # run model with dummy input
-    dummy_input = torch.randn(*input_size)
+    dummy_input = torch.randn(*input_size).to('cuda')
     with torch.no_grad():
         if model_type == 'mbbn':
             model(dummy_input, dummy_input, dummy_input)
         elif model_type == 'vanilla_BERT':
-            model(dummy_input.to('cuda'))
+            model(dummy_input)
     
     # print results
     flops_counter.print_flops_breakdown()

@@ -12,10 +12,8 @@ import os
 import sys
 from flop_counter import *
 
-from torch.nn import MSELoss,L1Loss,BCELoss, BCEWithLogitsLoss, Sigmoid
+from torch.nn import MSELoss,L1Loss,BCELoss, BCEWithLogitsLoss, Sigmoid, HuberLoss
 
-# profling
-from torch.profiler import profile, record_function, ProfilerActivity
 import torch._dynamo
 torch._dynamo.config.suppress_errors = True
 
@@ -58,16 +56,18 @@ class Trainer():
         self.st_epoch = 1
         self.recent_pth = None
         self.state_dict = None
-        self.transfer_learning =  bool(self.pretrained_model_weights_path) or self.finetune
+        self.transfer_learning = bool(self.pretrained_model_weights_path) or self.finetune
         # weightwatcher stuffs
         self.weightwatcher = kwargs.get('weightwatcher')
         self.pretrained_model_weights_path = kwargs.get('pretrained_model_weights_path')
+        if kwargs.get('task') == 'test':
+            # for just test phase
+            self.loaded_model_weights_path = kwargs.get('model_weights_path')
+            print('self.loaded_model_weights_path', self.loaded_model_weights_path)
         self.exp_name = kwargs.get('exp_name')
         self.weightwatcher_save_dir = kwargs.get('weightwatcher_save_dir')
         # flop stuffs
         self.flop_counter = kwargs.get('flop_counter')
-        # profiling
-        self.profiling = kwargs.get('profiling')
         
         if not self.weightwatcher:
             print("Creating DataLoader...")
@@ -93,7 +93,6 @@ class Trainer():
         self.load_optim_checkpoint()
 
         #wandb
-        os.environ["WANDB_API_KEY"] = self.wandb_key
         os.environ["WANDB_MODE"] = self.wandb_mode
         wandb.init(project=self.wandb_project,entity=self.wandb_entity,reinit=True, name=self.experiment_title, config=kwargs)
         wandb.watch(self.model,log='all',log_freq=10)
@@ -135,7 +134,7 @@ class Trainer():
             if len(pths) > 0 : # if there are any checkpoints from which we can resume the training. 
                 self.recent_pth = pths[0][0] # the most recent checkpoints
                 print(f'loading checkpoint from {os.path.join(self.experiment_folder,self.recent_pth)}')
-                self.state_dict = torch.load(os.path.join(self.experiment_folder,self.recent_pth),map_location='cpu') #, map_location=self.device
+                self.state_dict = torch.load(os.path.join(self.experiment_folder,self.recent_pth),map_location='cpu', weights_only=False) #, map_location=self.device
                 if self.transfer_learning:
                     self.model.load_partial_state_dict(self.state_dict['model_state_dict'],load_cls_embedding=False)
                 else:    
@@ -197,21 +196,11 @@ class Trainer():
     def create_model(self):
         print('self.task:', self.task)
         if self.task.lower() == 'test':
-            if self.fmri_type in ['timeseries','frequency', 'time_domain_low', 'time_domain_ultralow', 'time_domain_high', 'frequency_domain_low', 'frequency_domain_ultralow']:
-                self.model = Transformer_Finetune(**self.kwargs)
-            elif self.fmri_type == 'divided_timeseries':
-                if self.fmri_dividing_type == 'three_channels':
-                    self.model = Transformer_Finetune_Three_Channels(**self.kwargs)
-                elif self.fmri_dividing_type == 'two_channels':
-                    self.model = Transformer_Finetune_Two_Channels(**self.kwargs)
-
+            self.model = Transformer_Finetune_Three_Channels(**self.kwargs)
         elif self.task.lower() == 'vanilla_bert':
             self.model = Transformer_Finetune(**self.kwargs)
-
         elif self.task.lower() == 'mbbn':
-            if self.fmri_dividing_type == 'three_channels':
-                self.model = Transformer_Finetune_Three_Channels(**self.kwargs)
-         
+            self.model = Transformer_Finetune_Three_Channels(**self.kwargs)
         elif self.task.lower() == 'mbbn_pretraining':
             self.model = Transformer_Reconstruction_Three_Channels(**self.kwargs)
         
@@ -289,10 +278,7 @@ class Trainer():
                 metadata=None)
             sys.exit()
         
-        if self.profiling:
-            self.nEpochs = 1
-        
-        # epoch loop 시작 전에 첫 batch로 setup
+        # Set up tensor keys using the first batch before the epoch loop
         first_batch = next(iter(self.train_loader))
         self._setup_tensor_keys(first_batch)
 
@@ -318,13 +304,8 @@ class Trainer():
             self.save_checkpoint_(epoch, len(self.train_loader), self.scaler)
 
     def _handle_regular_epoch(self, epoch):
-        if self.prepare_visualization:
-            self.eval_epoch('val')
-                
-        else:
-            self.eval_epoch('val')
-            self.eval_epoch('test')
-
+        self.eval_epoch('val')
+        self.eval_epoch('test')
         print(f'\n______epoch summary {epoch}/{self.nEpochs}_____\n')
         self._update_metrics(epoch)
 
@@ -339,8 +320,7 @@ class Trainer():
 
         if self.rank == 0:
             self.writer.register_wandb(epoch, lr=self.optimizer.param_groups[0]['lr'])
-            if self.prepare_visualization:
-                self.save_checkpoint_(epoch, len(self.train_loader), self.scaler)
+            self.save_checkpoint_(epoch, len(self.train_loader), self.scaler)
         
     def train_epoch(self, epoch):
         if self.distributed:
@@ -350,32 +330,8 @@ class Trainer():
         self._monitor_cuda_memory()
         print("Starting iteration...")
 
-        if self.profiling:
-            # 프로파일러 설정
-            with torch.profiler.profile(
-                activities=[
-                    torch.profiler.ProfilerActivity.CPU,
-                    torch.profiler.ProfilerActivity.CUDA,
-                ],
-                schedule=torch.profiler.schedule(wait=1, warmup=1, active=3, repeat=2),
-                on_trace_ready=torch.profiler.tensorboard_trace_handler('./log/profile'),
-                record_shapes=True,
-                with_stack=True,
-                profile_memory=True
-            ) as prof:
-                # 프로파일링할 배치 수행
-                for batch_idx, input_dict in enumerate(tqdm(self.train_loader, position=0, leave=True)):
-                    if batch_idx > 10:  # 10배치까지만 프로파일링
-                        break
-                    self._train_step(batch_idx, input_dict)
-                    prof.step()
-
-            print(prof.key_averages().table(sort_by="cuda_time_total", row_limit=10))
-            sys.exit()
-        else:
-            # 일반 학습 수행
-            for batch_idx, input_dict in enumerate(tqdm(self.train_loader, position=0, leave=True)):
-                self._train_step(batch_idx, input_dict)
+        for batch_idx, input_dict in enumerate(tqdm(self.train_loader, position=0, leave=True)):
+            self._train_step(batch_idx, input_dict)
 
         torch.cuda.empty_cache()
 
@@ -443,6 +399,9 @@ class Trainer():
                 
     def eval_epoch(self,set):
         loader = self.val_loader if set == 'val' else self.test_loader
+        if set == 'test':
+            first_batch = next(iter(self.test_loader))
+            self._setup_tensor_keys(first_batch)
         self.eval(set)
         with torch.no_grad():
             for batch_idx, input_dict in enumerate(tqdm(loader, position=0, leave=True)):
@@ -459,16 +418,16 @@ class Trainer():
                 input_size = input_dict['fmri_sequence'].shape
                 calculate_model_flops(self.model, input_size, 'vanilla_BERT')
             sys.exit()
-        # 모델 초기화 시점에 forward_func 결정
+        # Determine forward function once at model init time
         if not hasattr(self, '_forward_func'):
             self._setup_forward_func()
-    
-        # tensor들은 한 번에 GPU로 전송
+
+        # Transfer all tensors to GPU in one shot
         if self.cuda:
             for k in self.tensor_keys:
                 input_dict[k] = input_dict[k].cuda(non_blocking=True)
-            
-        # 미리 결정된 forward 함수 실행
+
+        # Run the pre-determined forward function
         output_dict = self._forward_func(input_dict)
 
         loss_dict, loss = self.aggregate_losses(input_dict, output_dict)
@@ -479,19 +438,14 @@ class Trainer():
         return loss_dict, loss
 
     def _setup_forward_func(self):
-        if self.ablation == 'raw_signal_for_att_conn':
-            self._forward_func = lambda x: self.model(x['fmri_sequence'], x['fmri_sequence'], x['fmri_sequence'])
+        if self.fmri_type == 'divided_timeseries':
+            self._forward_func = lambda x: self.model(x['fmri_highfreq_sequence'], x['fmri_lowfreq_sequence'], x['fmri_ultralowfreq_sequence'])
         else:
-            if self.fmri_type == 'divided_timeseries':
-                if self.fmri_dividing_type == 'two_channels':
-                    self._forward_func = lambda x: self.model(x['fmri_lowfreq_sequence'], x['fmri_ultralowfreq_sequence'])
-                elif self.fmri_dividing_type == 'three_channels':
-                    self._forward_func = lambda x: self.model(x['fmri_highfreq_sequence'], x['fmri_lowfreq_sequence'], x['fmri_ultralowfreq_sequence'])
-            else:
-                self._forward_func = lambda x: self.model(x['fmri_sequence'])
-                
+            self._forward_func = lambda x: self.model(x['fmri_sequence'])
     
-    def aggregate_losses(self,input_dict,output_dict):
+ 
+
+    def aggregate_losses(self, input_dict, output_dict):
         final_loss_dict = {}
         final_loss_value = 0
         for loss_name, current_loss_dict in self.writer.losses.items():
@@ -517,11 +471,11 @@ class Trainer():
         final_loss_dict['total'] = final_loss_value.item()
         
         return final_loss_dict, final_loss_value
-
+    
 
         
     def testing(self):
-        self.eval_epoch('test')
+        self.eval_epoch('test')        
         self.writer.loss_summary(lr=0)
         if self.fine_tune_task == 'regression':
             self.writer.accuracy_summary(mid_epoch=False, mean=self.mean, std=self.std)
@@ -654,98 +608,22 @@ class Trainer():
             else:
                 pass
 
-    def compute_reconstruction(self,input_dict,output_dict):
-                  
-        fmri_highfreq_sequence = input_dict['fmri_highfreq_sequence']
-        reconstruction_loss_high = self.reconstruction_loss_func(fmri_highfreq_sequence,
-                                                                 output_dict['reconstructed_high_fmri_sequence'])          
-                  
-        fmri_lowfreq_sequence = input_dict['fmri_lowfreq_sequence']
-        reconstruction_loss_low = self.reconstruction_loss_func(fmri_lowfreq_sequence,
-                                                                 output_dict['reconstructed_low_fmri_sequence'])
-        
-        fmri_ultralowfreq_sequence = input_dict['fmri_ultralowfreq_sequence']
-        reconstruction_loss_ultralow = self.reconstruction_loss_func(fmri_ultralowfreq_sequence,
-                                                                     output_dict['reconstructed_ultralow_fmri_sequence'])
-        
-                  
-        reconstruction_loss = reconstruction_loss_high + reconstruction_loss_low + reconstruction_loss_ultralow
-                                                                
-        return reconstruction_loss
-    
-    
-    def compute_spatial_difference(self,input_dict,output_dict):
+    def compute_spatial_difference(self, input_dict, output_dict):
         spatial_difference_loss = self.spatial_difference_loss_func(output_dict['high_spatial_attention'], output_dict['low_spatial_attention'], output_dict['ultralow_spatial_attention'])
         return spatial_difference_loss
    
     def compute_mask(self, input_dict, output_dict):
         fmri_highfreq_sequence = input_dict['fmri_highfreq_sequence']
-        fmri_lowfreq_sequence = input_dict['fmri_lowfreq_sequence']          
+        fmri_lowfreq_sequence = input_dict['fmri_lowfreq_sequence']
         fmri_ultralowfreq_sequence = input_dict['fmri_ultralowfreq_sequence']
-                  
-        if self.masking_method == 'temporal':
-            if self.temporal_masking_type == 'single_point':  
-                mask_loss_high = self.mask_loss_func(fmri_highfreq_sequence,
-                                                    output_dict['mask_single_point_high_fmri_sequence'])
 
-                mask_loss_low = self.mask_loss_func(fmri_lowfreq_sequence,
-                                                    output_dict['mask_single_point_high_fmri_sequence'])
-
-                mask_loss_ultralow = self.mask_loss_func(fmri_ultralowfreq_sequence,
-                                                         output_dict['mask_single_point_high_fmri_sequence'])
-            elif self.temporal_masking_type == 'time_window':  
-                mask_loss_high = self.mask_loss_func(fmri_highfreq_sequence,
-                                                    output_dict['mask_time_window_high_fmri_sequence'])
-
-                mask_loss_low = self.mask_loss_func(fmri_lowfreq_sequence,
-                                                    output_dict['mask_time_window_low_fmri_sequence'])
-
-                mask_loss_ultralow = self.mask_loss_func(fmri_ultralowfreq_sequence,
-                                                         output_dict['mask_time_window_ultralow_fmri_sequence'])
-        elif self.masking_method == 'spatial':
-            mask_loss_high = self.mask_loss_func(fmri_highfreq_sequence,
-                                                 output_dict['mask_hub_ROIs_high_fmri_sequence'])
-
-            mask_loss_low = self.mask_loss_func(fmri_lowfreq_sequence,
-                                                output_dict['mask_hub_ROIs_low_fmri_sequence'])
-
-            mask_loss_ultralow = self.mask_loss_func(fmri_ultralowfreq_sequence,
-                                                     output_dict['mask_hub_ROIs_ultralow_fmri_sequence'])    
-                  
-        else: # spatiotemporal
-            if self.spatiotemporal_masking_type == 'separate':
-                temporal_mask_loss_high = self.mask_loss_func(fmri_highfreq_sequence,
-                                                              output_dict['temporal_mask_spatiotemporal_high_fmri_sequence'])
-                spatial_mask_loss_high = self.mask_loss_func(fmri_highfreq_sequence,
-                                                              output_dict['spatial_mask_spatiotemporal_high_fmri_sequence'])
-                mask_loss_high = temporal_mask_loss_high + spatial_mask_loss_high
-                  
-                temporal_mask_loss_low = self.mask_loss_func(fmri_lowfreq_sequence,
-                                                              output_dict['temporal_mask_spatiotemporal_low_fmri_sequence'])
-                spatial_mask_loss_low = self.mask_loss_func(fmri_lowfreq_sequence,
-                                                              output_dict['spatial_mask_spatiotemporal_low_fmri_sequence'])
-                mask_loss_low = temporal_mask_loss_low + spatial_mask_loss_low
-                  
-                temporal_mask_loss_ultralow = self.mask_loss_func(fmri_ultralowfreq_sequence,
-                                                              output_dict['temporal_mask_spatiotemporal_ultralow_fmri_sequence'])
-                spatial_mask_loss_ultralow = self.mask_loss_func(fmri_ultralowfreq_sequence,
-                                                              output_dict['spatial_mask_spatiotemporal_ultralow_fmri_sequence'])
-                mask_loss_ultralow = temporal_mask_loss_ultralow + spatial_mask_loss_ultralow
-                  
-            else:
-                mask_loss_high = self.mask_loss_func(fmri_highfreq_sequence,
-                                                     output_dict['mask_spatiotemporal_high_fmri_sequence'])
-
-                mask_loss_low = self.mask_loss_func(fmri_lowfreq_sequence,
-                                                    output_dict['mask_spatiotemporal_low_fmri_sequence'])
-
-                mask_loss_ultralow = self.mask_loss_func(fmri_ultralowfreq_sequence,
-                                                         output_dict['mask_spatiotemporal_ultralow_fmri_sequence'])       
-                  
-        mask_loss = mask_loss_high + mask_loss_low + mask_loss_ultralow
-        
-                  
-        return mask_loss
+        mask_loss_high = self.mask_loss_func(fmri_highfreq_sequence,
+                                             output_dict['mask_spatiotemporal_high_fmri_sequence'])
+        mask_loss_low = self.mask_loss_func(fmri_lowfreq_sequence,
+                                            output_dict['mask_spatiotemporal_low_fmri_sequence'])
+        mask_loss_ultralow = self.mask_loss_func(fmri_ultralowfreq_sequence,
+                                                 output_dict['mask_spatiotemporal_ultralow_fmri_sequence'])
+        return mask_loss_high + mask_loss_low + mask_loss_ultralow
         
         
     def compute_binary_classification(self,input_dict,output_dict):

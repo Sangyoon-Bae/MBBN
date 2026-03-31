@@ -69,13 +69,14 @@ class DataHandler():
                 if self.target == 'MDD_pp':
                     metadata = pd.read_csv(os.path.join(self.base_path, './data/metadata/ABCD_5_1_KSADS_raw_MDD_ANX_CorP_pp_pres_ALL.csv'))
                     metadata['subjectkey'] = [i.split('-')[1] for i in metadata['subjectkey']]
-                else:
-                    metadata = pd.read_csv(os.path.join(self.base_path, './data/metadata/ABCD_phenotype_total.csv'))
+                else: 
+                    metadata = pd.read_csv(os.path.join(self.base_path, './data/metadata/ABCD_matched.csv'))
+                    # metadata = pd.read_csv(os.path.join(self.base_path, './data/metadata/ABCD_phenotype_total.csv'))
             elif self.dataset_name == 'UKB':
-                sub = [str(i) for i in os.listdir(kwargs.get('ukb_path'))]
+                sub = [str(i).split('_20227')[0] for i in os.listdir(kwargs.get('ukb_path'))]
                 metadata = pd.read_csv(os.path.join(self.base_path, './data/metadata/UKB_phenotype_gps_fluidint.csv'))
             elif self.dataset_name == 'ABIDE':
-                sub = os.listdir(kwargs.get('abide_path'))                    
+                sub = os.listdir(kwargs.get('abide_path'))
                 metadata = pd.read_csv(os.path.join(self.base_path, './data/metadata/ABIDE1+2_meta.csv'))
                 
             if self.target == 'SuicideIdeationtoAttempt':
@@ -97,38 +98,53 @@ class DataHandler():
             print('generating step 1')
             valid_sub = []
             prob_sub = []
+            
             for i in sub:
                 if self.dataset_name == 'ABCD':
-                    if self.intermediate_vec == 180:
-                        filename = os.path.join(kwargs.get('abcd_path'), 'sub-'+i+'/'+'hcp_mmp1_180_sub-'+i+'.npy')
-                    elif self.intermediate_vec == 360:
+                    if self.intermediate_vec == 360:
                         filename = os.path.join(kwargs.get('abcd_path'), 'sub-'+i+'/'+'hcp_mmp1_sub-'+i+'.npy')
                     elif self.intermediate_vec == 400:
                         filename = os.path.join(kwargs.get('abcd_path'), 'sub-'+i+'/'+'schaefer_sub-'+i+'.npy')
                     file = np.load(filename)[:self.seq_len].T
                 elif self.dataset_name == 'UKB':
-                    if self.intermediate_vec == 180:
-                        filename = os.path.join(kwargs.get('ukb_path'), i+'/'+'hcp_mmp1_'+i+'.npy')
+                    if self.intermediate_vec == 360:
+                        j = i+'_20227_2_0'
+                        k = i+'_20227_3_0'
+                        
+                        filename_j = os.path.join(kwargs.get('ukb_path'), j+'/'+'hcp_mmp1_360_'+j+'.npy')
+                        filename_k = os.path.join(kwargs.get('ukb_path'), k+'/'+'hcp_mmp1_360_'+k+'.npy')
+
+                        if os.path.exists(filename_j):
+                            filename = filename_j
+                            subname = j
+                        elif os.path.exists(filename_k):
+                            filename = filename_k
+                            subname = k
+                        
                     elif self.intermediate_vec == 400:
                         filename = os.path.join(kwargs.get('ukb_path'), i+'/'+'schaefer_400Parcels_17Networks_'+i+'.npy')
                     file = np.load(filename)[20:20+self.seq_len].T
+                
                 elif self.dataset_name == 'ABIDE':
-                    ## only have schaefer atlas due to the /storage problem .. :(
-                    filename = os.path.join(kwargs.get('abide_path'), i+'/'+'schaefer_400Parcels_17Networks_'+i+'.npy')
-                    file = np.load(filename)[20:20+self.seq_len].T
+                    if self.intermediate_vec == 400:
+                        filename = os.path.join(kwargs.get('abide_path'), i+'/'+'schaefer_400Parcels_17Networks_'+i+'.npy')
+                    elif self.intermediate_vec == 360:
+                        filename = os.path.join(kwargs.get('abide_path'), i+'/'+'hcp_mmp1_360_'+i+'.npy')
+                
+                    file = np.load(filename)[:self.seq_len].T
                     
-                 
                 if file.shape[1] >= self.seq_len:
                     valid_sub.append(i)
                     for j in range(file.shape[0]):
                         if np.sum(file[j]) == 0:
+                            ## All values for this ROI are zero — replace with mean
+                            file[j] = np.array([np.mean(file)]*self.seq_len)
                             prob_sub.append(i)
-
-                            
             valid_sub = list(set(valid_sub) - set(prob_sub))
                 
             if self.dataset_name == 'UKB':
                 valid_sub = list(map(int, valid_sub))
+            print('valid sub', len(valid_sub))
                         
             # 02 select subjects with target and split file
             print('generating step 2')
@@ -180,6 +196,10 @@ class DataHandler():
                 elif self.dataset_name == 'UKB':
                     valid_df = pd.DataFrame(valid_sub).rename(columns = {0 : 'eid'})
                     new_meta = pd.merge(new_meta, valid_df, how = 'inner', on='eid')
+                    
+                    #eid_map = {s.split('_')[0]: s for s in valid_sub_fullname}
+                    #new_meta['eid'] = new_meta['eid'].astype(int).astype(str).map(eid_map).fillna(new_meta['eid'])
+                    
                     if self.fine_tune_task == 'binary_classification':
                         X_train, X_test, y_train, y_test = train_test_split(new_meta['eid'],
                                                                     new_meta[self.target],
@@ -206,9 +226,8 @@ class DataHandler():
                     
                     subid = valid_sub # [i[2:] if i.startswith('00') else i for i in valid_sub]
                     # starts with 5 or 2 now! (because metadata doesn't starts with 00)
-
                     valid_df = pd.DataFrame(subid).rename(columns = {0 : 'SUB_ID'}) # ['SUB_ID']
-                    new_meta = new_meta.rename(columns= {'DX_GROUP': 'ASD'}) # ['SUB_ID', 'ASD'] # 두 dataframe 다 int.
+                    new_meta = new_meta.rename(columns={'DX_GROUP': 'ASD'})  # both dataframes use int IDs
 
                     new_meta['SUB_ID'] = new_meta['SUB_ID'].astype(str)
                     new_meta['SUB_ID'] = ['00' + i if '00' + i in subid else i for i in new_meta['SUB_ID']]
@@ -257,8 +276,6 @@ class DataHandler():
     def get_dataset(self):
         if self.dataset_name == 'ABCD':
             return ABCD_fMRI_timeseries
-        elif self.dataset_name == 'HCP1200':
-            return HCP_fMRI_timeseries
         elif self.dataset_name == 'ABIDE':
             return ABIDE_fMRI_timeseries
         elif self.dataset_name == 'UKB':
@@ -276,8 +293,7 @@ class DataHandler():
         subject.remove('train_subjects')
         subject.remove('val_subjects')
         subject.remove('test_subjects')
-        self.subject_list = self.train_dataset.index_l
-        
+        self.subject_list = self.train_dataset.index_l        
         
         if self.current_split_exists():
             print('loading splits')
@@ -344,38 +360,15 @@ class DataHandler():
         #    workers = 0
         
         def worker_init_fn(worker_id):
-            # GPU 캐시 비우기 제거
-            np.random.seed(np.random.get_state()[1][0] + worker_id)  # 워커마다 다른 시드 설정
+            np.random.seed(np.random.get_state()[1][0] + worker_id)  # unique seed per worker
 
         params = {'batch_size': batch_size,
-                  #'shuffle': True,
-                  'num_workers': min(8, workers),  # 워커 수 제한
+                  'num_workers': min(8, workers),
                   'drop_last': True,
                   'pin_memory': False,
-                  'persistent_workers': False,  # 워커 지속성 비활성화
-                  'prefetch_factor': 1 if workers > 0 else None,  # 프리페치 최소화
+                  'persistent_workers': False,
+                  'prefetch_factor': 1 if workers > 0 else None,
                   'worker_init_fn': worker_init_fn}
-
-
-#         def worker_init_fn(worker_id):
-#             torch.cuda.empty_cache()  # 각 worker 시작 시 GPU 캐시 정리
-        
-#         params = {'batch_size': batch_size,
-#                   #'shuffle': True,
-#                   'num_workers': workers,
-#                   'drop_last': True,
-#                   'pin_memory': False,  # True if cuda else False,
-#                   'persistent_workers': True if workers > 0 and cuda else False,
-#                   'prefetch_factor' : 2 if workers>0 else None,
-#                   'worker_init_fn' : worker_init_fn}
-        '''
-        params = {'batch_size': batch_size,
-          #'shuffle': True,
-          'num_workers': workers,
-          'drop_last': True,
-          'pin_memory': False,
-          'persistent_workers': False}
-        '''
         return params
 
     def convert_subject_list_to_idx_list(self,train_names,val_names,test_names,subj_list):
@@ -392,7 +385,7 @@ class DataHandler():
         train_index = np.argmax(['train' in line for line in subject_order])
         val_index = np.argmax(['val' in line for line in subject_order])
         test_index = np.argmax(['test' in line for line in subject_order])
-        train_names = subject_order[train_index + 1:val_index] # NDAR~ 형태
+        train_names = subject_order[train_index + 1:val_index]
         val_names = subject_order[val_index+1:test_index]
         test_names = subject_order[test_index + 1:]
               

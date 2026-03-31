@@ -11,6 +11,7 @@ import dill
 import random
 import builtins
 import time
+import random
 
 def _get_sync_file():    
         """Logic for naming sync file using slurm env variables"""
@@ -33,7 +34,7 @@ def _get_sync_file():
     
 def init_distributed(args):   
     
-    # torchrun: sbatch script에서 WORLD_SIZE를 지정해준 경우 (노드 당 gpu * 노드의 수)
+    # torchrun: when WORLD_SIZE is set in the sbatch script (gpus_per_node * num_nodes)
     if "WORLD_SIZE" in os.environ: # for torchrun
         args.world_size = int(os.environ["WORLD_SIZE"])
         #print('args.world_size:',args.world_size)
@@ -112,6 +113,8 @@ def reproducibility(**kwargs):
     seed = kwargs.get('seed')
     cuda = kwargs.get('cuda')
     torch.manual_seed(seed)
+    # Fix Python's built-in random module seed
+    random.seed(seed)
     if cuda:
         torch.cuda.manual_seed(seed)
     np.random.seed(seed)

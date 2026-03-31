@@ -15,7 +15,7 @@ import argparse
 
 def get_arguments(base_path = os.getcwd()):
     parser = argparse.ArgumentParser()
-    parser.add_argument('--ROI_num', type=int,default=400, choices=[180, 400])
+    parser.add_argument('--ROI_num', type=int,default=400, choices=[180, 360, 400])
     parser.add_argument('--ukb_path', default='/scratch/connectome/stellasybae/UKB_ROI') ## labserver
     parser.add_argument('--abcd_path', default='/scratch/connectome/stellasybae/ABCD_ROI/7.ROI') ## labserver
     parser.add_argument('--dataset_name', type=str, choices=['ABCD', 'UKB'], default="UKB")
@@ -88,6 +88,8 @@ if args.ROI_num == 400:
     ROI_name = 'Schaefer400'
 elif args.ROI_num == 180:
     ROI_name = 'HCPMMP1'
+elif args.ROI_num == 360:
+    ROI_name = 'HCPMMP1_asymmetric'
     
 subject = subject[:-1]
 print('number of subject', len(subject))
@@ -103,9 +105,9 @@ ultralow_comm_mat_whole = np.zeros((n, n))
 def main(sub):
     if args.ROI_num == 400:
         path_to_fMRIs = os.path.join(data_dir, sub, 'schaefer_400Parcels_17Networks_'+sub+'.npy')
-    elif args.ROI_num == 180:
-        path_to_fMRIs = os.path.join(data_dir, sub, 'hcp_mmp1_'+sub+'.npy')
-    y = np.load(path_to_fMRIs)[20:20+seq_len].T
+    elif args.ROI_num == 360:
+        path_to_fMRIs = os.path.join(data_dir, 'sub-'+sub, 'hcp_mmp1_sub-'+sub+'.npy')
+    y = np.load(path_to_fMRIs)[:seq_len].T
 
     sample_whole = np.zeros((seq_len))
     for i in range(n):
