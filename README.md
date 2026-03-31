@@ -16,7 +16,7 @@ Standard fMRI models treat the BOLD time series as a single signal, ignoring the
 4. **Interpretability** — GradCAM-style spatial attention analysis reveals band-specific brain network patterns associated with each phenotype
 
 <p align="center">
-  <img src="MBBN_procedure.png" width="480" alt="MBBN architecture"/>
+  <img src="docs/MBBN_procedure.png" width="480" alt="MBBN architecture"/>
 </p>
 
 ---
@@ -187,7 +187,7 @@ Outputs per-band spatial attention maps (high / low / ultralow) for each subject
 ## Code Flow
 
 <p align="center">
-  <img src="MBBN_code_flow.png" width="800" alt="Pretrain → Finetune code flow"/>
+  <img src="docs/MBBN_code_flow.png" width="800" alt="Pretrain → Finetune code flow"/>
 </p>
 
 ---
@@ -222,8 +222,8 @@ MBBN/
 │   │   ├── 02_pretraining/          # SLURM: communicability + pretrain
 │   │   ├── 03_finetuning/           # SLURM: fine-tuning
 │   │   └── 04_interpretability/     # SLURM: interpretability + WeightWatcher
-├── MBBN_procedure.png               # Architecture figure
-└── MBBN_code_flow.png               # Pretrain → finetune flow diagram
+├── docs/MBBN_procedure.png               # Architecture figure
+└── docs/MBBN_code_flow.png               # Pretrain → finetune flow diagram
 ```
 
 ---
