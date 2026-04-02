@@ -27,16 +27,6 @@ For full quantitative results, ablation studies, and interpretability analyses, 
 
 ---
 
-## Pretrained Weights
-
-The UKB-pretrained MBBN checkpoint (Schaefer 400, epoch 496) is publicly available on Zenodo:
-
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.19364507.svg)](https://doi.org/10.5281/zenodo.19364507)
-
-Download and pass the path to `--pretraining_model_path` when fine-tuning (see Step 2 below).
-
----
-
 ## Environment
 
 ```bash
@@ -136,7 +126,7 @@ python main.py \
     --base_path /path/to/MBBN \
     --step 2 \
     --finetune \
-    --pretraining_model_path /path/to/pretrained_model.pth \  # download from doi.org/10.5281/zenodo.19364507
+    --pretraining_model_path /path/to/pretrained_model.pth \
     --dataset_name ABIDE \
     --target ASD \
     --intermediate_vec 360 \
