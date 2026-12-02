@@ -98,6 +98,13 @@ python data_preprocess_and_load/ROI_EXTRACT_ABIDE.py  # ABIDE
 
 Metadata CSVs are expected under `data/metadata/`. See `data_preprocess_and_load/dataloaders.py` for the exact filenames.
 
+> [!NOTE]
+> **The `data/` directory is not included in this repository.** In compliance with UK Biobank and ABCD data use policies, participant data, phenotype CSVs, and derived files are not distributed. Please obtain access to each dataset through its official channel, then place the files locally under `data/` following the structure in [Repository Structure](#repository-structure):
+> - `data/atlas/` — atlas NIfTI files (HCP-MMP1, Schaefer 2018)
+> - `data/communicability/` — hub ROI orderings (generate with `communicability.py`, see Step 0)
+> - `data/coordinates/` — ROI coordinate CSVs
+> - `data/metadata/` — phenotype CSVs
+
 ---
 
 ## Usage
@@ -241,7 +248,7 @@ MBBN/
 │   ├── datasets.py                  # Dataset classes (UKB / ABCD / ABIDE)
 │   ├── ROI_EXTRACT_UKB.py
 │   └── ROI_EXTRACT_ABIDE.py
-├── data/
+├── data/                            # ⚠️ Not included — prepare locally (see Data)
 │   ├── atlas/                       # Atlas NIfTI files
 │   ├── communicability/             # Precomputed hub ROI orderings
 │   ├── coordinates/                 # ROI coordinate CSVs
