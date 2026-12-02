@@ -1,8 +1,36 @@
+<div align="center">
+
 # MBBN: Multi-Band Brain Network
 
-Official PyTorch implementation of **Multi-Band Brain Network (MBBN)**, published in *Communications Biology*. \[paper link will be added soon\]
+### Learning brain dynamics across distinct scaling regimes reveals psychiatric signatures
 
-> MBBN is a self-supervised, pre-trainable transformer for functional MRI (fMRI) that decomposes BOLD signals into three frequency bands and learns multi-scale brain dynamics through band-specific temporal–spatial modules.
+**Sangyoon Bae · Junbeom Kwon · Shinjae Yoo · Jiook Cha**
+
+*Communications Biology* (2026)
+
+[![Paper](https://img.shields.io/badge/Paper-Communications%20Biology-1f6feb?style=flat-square)](https://www.nature.com/articles/s42003-026-10011-7)
+[![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=flat-square&logo=pytorch&logoColor=white)](https://pytorch.org/)
+[![Subjects](https://img.shields.io/badge/Subjects-49%2C673-2ea44f?style=flat-square)](#datasets)
+[![License](https://img.shields.io/badge/License-see%20LICENSE-lightgrey?style=flat-square)](LICENSE)
+
+</div>
+
+---
+
+## ✨ Highlights
+
+> **Physics-derived multi-band attention for fMRI**
+
+- 🌊 **Physics-derived attention** — derives the attention mechanism from the physics of scale-free power-law spectra: fMRI signals are decomposed into domain-informed frequency bands (*ultralow / low / high*), each handled by specialized self-attention
+- 🧲 **Physics-grounded pretraining** — a network-communicability-based pretraining loss anchors optimization
+- 📈 **Trained at scale** — pretrained and evaluated on **49,673 individuals** (UK Biobank, ABCD, ABIDE)
+- 🧠 **Psychiatric signatures** — up to **+41.36% AUROC** improvement on psychiatric classification (ASD)
+
+| | |
+|:--|:--|
+| 🏆 **AUROC +41%** | ASD classification |
+| 👥 **49k+ subjects** | UKB · ABCD · ABIDE |
+| 📄 **Published** | [*Communications Biology*, 2026](https://www.nature.com/articles/s42003-026-10011-7) |
 
 ---
 
@@ -235,16 +263,14 @@ MBBN/
 If you find this work useful, please cite:
 
 ```bibtex
-@article{MBBN_CommsBio,
-  title   = {Multi-Band Brain Network for Multi-Scale Temporal Analysis of Functional MRI},
-  author  = {Bae, Sangyoon and others},
-  journal = {Communications Biology},
-  year    = {2025},
-  doi     = {TBD}
+@article{bae2026learning,
+  title={Learning brain dynamics across distinct scaling regimes reveals psychiatric signatures},
+  author={Bae, Sangyoon and Kwon, Junbeom and Yoo, Shinjae and Cha, Jiook},
+  journal={Communications Biology},
+  year={2026},
+  publisher={Nature Publishing Group UK, London}
 }
 ```
-
-> **Note**: DOI and full citation will be updated upon publication. \[paper link will be added soon\]
 
 ---
 
